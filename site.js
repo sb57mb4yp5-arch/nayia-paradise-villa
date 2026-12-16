@@ -140,6 +140,7 @@
       else if (f.arrival.value < today) bad(f.arrival, 'The arrival date is in the past.');
       if (!f.departure.value) bad(f.departure, 'Please choose a departure date.');
       else if (f.arrival.value && f.departure.value <= f.arrival.value) bad(f.departure, 'Departure must be after arrival.');
+      else if (window.villaAvail && !window.villaAvail.free(f.arrival.value, f.departure.value)) bad(f.arrival, 'Some of those nights are already booked. Please choose other dates on the calendar.');
       const adults = Number(f.adults.value);
       if (!Number.isInteger(adults) || adults < 1) bad(f.adults, 'Please enter at least one adult.');
       const kids = Number(f.children.value || 0);
@@ -157,7 +158,7 @@
       const f = form;
       const nights = Math.round((new Date(f.departure.value) - new Date(f.arrival.value)) / 864e5);
       const lines = [
-        `Booking enquiry: ${V.name}`,
+        `Booking request: ${V.name}`,
         '',
         `Name: ${f.name.value.trim()}`,
         `Email: ${f.email.value.trim()}`,
@@ -172,7 +173,7 @@
       $('.summary', result).textContent = text;
       $('[data-send="wa"]', result).href = `${V.wa}?text=${encodeURIComponent(text)}`;
       $('[data-send="mail"]', result).href =
-        `mailto:${V.email}?subject=${encodeURIComponent(`Booking enquiry: ${f.arrival.value} to ${f.departure.value}`)}&body=${encodeURIComponent(text)}`;
+        `mailto:${V.email}?subject=${encodeURIComponent(`Booking request: ${f.arrival.value} to ${f.departure.value}`)}&body=${encodeURIComponent(text)}`;
       form.hidden = true;
       result.hidden = false;
       result.focus();

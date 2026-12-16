@@ -1,0 +1,9 @@
+# Direct bookings for Nayia Paradise Villa
+#
+# Add one line per confirmed direct booking: arrival date, then departure date (year-month-day).
+# Example (remove the # at the start to use it):
+# 2027-07-01 2027-07-08
+#
+# Dates only. Never write guest names, phone numbers or emails here: this file is public.
+# After you save (Commit changes), the website calendar and the agencies' calendars update within a few minutes.
+
