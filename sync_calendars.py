@@ -152,6 +152,16 @@ def main():
             report.append({"name": name, "ok": False, "bookings": len(old), "problem": err[:120]})
             print(f"WARNING: could not read {name}: {err}", file=sys.stderr)
 
+    if not report:
+        # No agency links yet: publishing now would show every night as free while the agencies have real
+        # bookings. Keep the website's "couldn't load" message until at least one agency is connected.
+        read_family()  # still keep any family dates that were sent, ready for later
+        for f, empty in ((STATE, "{}"), ("calendar.ics", ics([], "all bookings"))):
+            if not os.path.exists(f):
+                open(f, "w", newline="").write(empty)
+        print("No agency calendar links yet (ICAL_FEEDS is empty), so the website calendar was not updated.")
+        return
+
     direct = []
     if os.path.exists("direct-bookings.txt"):
         for n, line in enumerate(open("direct-bookings.txt", encoding="utf-8"), 1):
