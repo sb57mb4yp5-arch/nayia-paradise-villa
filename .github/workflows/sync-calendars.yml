@@ -1,11 +1,14 @@
 # Calendar sync for Nayia Paradise Villa.
 # On GitHub this file must live at .github/workflows/sync-calendars.yml
-# Runs every 2 hours, whenever direct-bookings.txt is changed, and on demand (Actions tab > Run workflow).
+# Runs straight away when the family booking calendar changes (sent by the Google script),
+# every 5 minutes for the agencies (GitHub may delay it a little), and on demand (Actions tab > Run workflow).
 name: Sync calendars
 
 on:
+  repository_dispatch:
+    types: [family-calendar]
   schedule:
-    - cron: "17 */2 * * *"
+    - cron: "*/5 * * * *"
   push:
     paths:
       - direct-bookings.txt
@@ -23,15 +26,18 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Read the agencies' calendars and direct bookings
+      - name: Read the calendars
         env:
           ICAL_FEEDS: ${{ secrets.ICAL_FEEDS }}
+          FAMILY_DATES: ${{ toJSON(github.event.client_payload.booked) }}
         run: python3 sync_calendars.py
       - name: Save the result
         run: |
           git config user.name "calendar-sync"
           git config user.email "calendar-sync@users.noreply.github.com"
           git add availability.json calendar*.ics calendar-state.json
+          [ -f family-dates.json ] && git add family-dates.json
           git diff --cached --quiet && exit 0
           git commit -m "Update calendars"
+          git pull --rebase --quiet
           git push
