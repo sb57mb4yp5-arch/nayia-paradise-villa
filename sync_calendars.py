@@ -1,10 +1,11 @@
 """Calendar sync for Nayia Paradise Villa. Runs on GitHub every 2 hours (see sync-calendars.yml).
 
 Reads:
-  * ICAL_FEEDS, a private GitHub secret: one agency per line, "Name https://their-ical-export-link".
-    The links stay secret because they let anyone read the calendar.
-  * direct-bookings.txt in the repository: bookings taken directly, one per line,
-    "2027-07-01 2027-07-08" (arrival and departure). Lines starting with # are ignored.
+  * ICAL_FEEDS, a private GitHub secret: one calendar per line, "Name https://its-ical-link".
+    One line per agency (Airbnb, Booking.com, ...) plus one line starting with "Family" for the family's
+    private Google Calendar of direct bookings. The links stay secret because they let anyone read the calendar.
+    Only dates are ever taken from any calendar: guest names, phone numbers and notes are never written anywhere.
+  * direct-bookings.txt in the repository (optional, older method): "2027-07-01 2027-07-08" per line.
 
 Writes (all public, dates only, no guest details):
   * availability.json        booked nights for the website's calendar
@@ -30,6 +31,8 @@ def parse_ics(text):
     text = re.sub(r"\r?\n[ \t]", "", text)  # unfold long lines
     out = []
     for ev in re.findall(r"BEGIN:VEVENT(.*?)END:VEVENT", text, re.S):
+        if re.search(r"^STATUS:CANCELLED", ev, re.M):
+            continue
         def get(key):
             m = re.search(rf"^{key}[^:\n]*:(\d{{8}})", ev, re.M)
             return datetime.strptime(m.group(1), "%Y%m%d").date() if m else None
@@ -39,6 +42,10 @@ def parse_ics(text):
         if a and d and d > a:
             out.append((a, d))
     return out
+
+
+def is_family(name):
+    return name.lower().startswith(("family", "owner", "direct"))
 
 
 def merge(ranges):
@@ -110,8 +117,8 @@ def main():
                "sources": report}, open("availability.json", "w"), indent=1)
     open("calendar.ics", "w", newline="").write(ics(everything, "all bookings"))
     for name in sources:
-        if name == "Direct":
-            continue
+        if name == "Direct" or is_family(name):
+            continue  # the family calendar and the direct list don't import anything back
         others = merge([r for n, rs in sources.items() if n != name for r in rs])
         open(f"calendar-{slug(name)}.ics", "w", newline="").write(ics(others, f"for {name}"))
     json.dump({n: [[a.isoformat(), d.isoformat()] for a, d in rs] for n, rs in sources.items() if n != "Direct"},
