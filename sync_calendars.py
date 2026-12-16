@@ -1,10 +1,12 @@
-"""Calendar sync for Nayia Paradise Villa. Runs on GitHub every 2 hours (see sync-calendars.yml).
+"""Calendar sync for Nayia Paradise Villa. Runs on GitHub every 5 minutes, and straight away whenever the
+family booking calendar changes (see sync-calendars.yml and family-calendar-script.gs).
 
 Reads:
-  * ICAL_FEEDS, a private GitHub secret: one calendar per line, "Name https://its-ical-link".
-    One line per agency (Airbnb, Booking.com, ...) plus one line starting with "Family" for the family's
-    private Google Calendar of direct bookings. The links stay secret because they let anyone read the calendar.
-    Only dates are ever taken from any calendar: guest names, phone numbers and notes are never written anywhere.
+  * ICAL_FEEDS, a private GitHub secret: one agency per line, "Name https://its-ical-export-link".
+    The links stay secret because they let anyone read the calendar.
+  * FAMILY_DATES (only when the family's Google script starts the run): the family calendar's bookings as
+    dates only, [["2027-07-01","2027-07-08"], ...]. Saved to family-dates.json, which later runs reuse.
+    Only dates ever arrive here: guest names, phone numbers and notes stay in Google Calendar.
   * direct-bookings.txt in the repository (optional, older method): "2027-07-01 2027-07-08" per line.
 
 Writes (all public, dates only, no guest details):
@@ -48,6 +50,59 @@ def is_family(name):
     return name.lower().startswith(("family", "owner", "direct"))
 
 
+FAMILY = "family-dates.json"
+
+
+def clean_pairs(data):
+    """Keep only well-formed [arrival, departure] date pairs; anything else is dropped."""
+    out = []
+    for item in data if isinstance(data, list) else []:
+        if (isinstance(item, list) and len(item) == 2 and all(isinstance(x, str) and re.fullmatch(r"\d{4}-\d{2}-\d{2}", x) for x in item)):
+            try:
+                a, d = date.fromisoformat(item[0]), date.fromisoformat(item[1])
+            except ValueError:
+                continue
+            if d > a and (d - a).days <= 366:
+                out.append((a, d))
+    return out
+
+
+def read_family():
+    """Family calendar dates: new ones sent by the Google script, otherwise the last saved ones."""
+    sent = os.environ.get("FAMILY_DATES", "").strip()
+    if sent and sent != "null":
+        try:
+            pairs = clean_pairs(json.loads(sent))
+        except ValueError:
+            pairs = None
+            print("WARNING: the family calendar sent something unreadable; keeping the last saved dates", file=sys.stderr)
+        if pairs is not None:
+            json.dump({"booked": [[a.isoformat(), d.isoformat()] for a, d in merge(pairs)]},
+                      open(FAMILY, "w"), indent=1)
+            return pairs
+    if os.path.exists(FAMILY):
+        return clean_pairs(json.load(open(FAMILY)).get("booked"))
+    return None
+
+
+HEARTBEAT_HOURS = 6
+
+
+def write_availability(booked, report):
+    """Rewrite availability.json only when the dates or sources changed, or every few hours as a sign of life.
+    This keeps GitHub from saving (and rebuilding the website) on every 5-minute run."""
+    now = datetime.now(timezone.utc)
+    try:
+        old = json.load(open("availability.json"))
+        last = datetime.strptime(old["updated"], "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=timezone.utc)
+        if old.get("booked") == booked and old.get("sources") == report and now - last < timedelta(hours=HEARTBEAT_HOURS):
+            return
+    except (OSError, ValueError, KeyError, TypeError):
+        pass
+    json.dump({"updated": now.strftime("%Y-%m-%dT%H:%M:%SZ"), "booked": booked, "sources": report},
+              open("availability.json", "w"), indent=1)
+
+
 def merge(ranges):
     out = []
     for a, d in sorted(ranges):
@@ -63,7 +118,7 @@ def ics(ranges, name):
     lines = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Nayia Paradise Villa//Calendar sync//EN",
              "CALSCALE:GREGORIAN", "METHOD:PUBLISH", f"X-WR-CALNAME:Nayia Paradise Villa ({name})"]
     for a, d in ranges:
-        lines += ["BEGIN:VEVENT", f"UID:{a:%Y%m%d}-{d:%Y%m%d}@nayia-paradise-villa", f"DTSTAMP:{now}",
+        lines += ["BEGIN:VEVENT", f"UID:{a:%Y%m%d}-{d:%Y%m%d}@nayia-paradise-villa", f"DTSTAMP:{a:%Y%m%d}T000000Z",
                   f"DTSTART;VALUE=DATE:{a:%Y%m%d}", f"DTEND;VALUE=DATE:{d:%Y%m%d}",
                   "SUMMARY:Not available", "END:VEVENT"]
     lines.append("END:VCALENDAR")
@@ -111,17 +166,20 @@ def main():
     sources["Direct"] = [(a, d) for a, d in direct if d > cutoff]
     report.append({"name": "Direct", "ok": True, "bookings": len(sources["Direct"])})
 
+    family = read_family()
+    if family is not None:
+        sources["Family"] = [(a, d) for a, d in family if d > cutoff]
+        report.append({"name": "Family", "ok": True, "bookings": len(sources["Family"])})
+
     everything = merge([r for rs in sources.values() for r in rs])
-    json.dump({"updated": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
-               "booked": [[a.isoformat(), d.isoformat()] for a, d in everything],
-               "sources": report}, open("availability.json", "w"), indent=1)
+    write_availability([[a.isoformat(), d.isoformat()] for a, d in everything], report)
     open("calendar.ics", "w", newline="").write(ics(everything, "all bookings"))
     for name in sources:
         if name == "Direct" or is_family(name):
             continue  # the family calendar and the direct list don't import anything back
         others = merge([r for n, rs in sources.items() if n != name for r in rs])
         open(f"calendar-{slug(name)}.ics", "w", newline="").write(ics(others, f"for {name}"))
-    json.dump({n: [[a.isoformat(), d.isoformat()] for a, d in rs] for n, rs in sources.items() if n != "Direct"},
+    json.dump({n: [[a.isoformat(), d.isoformat()] for a, d in rs] for n, rs in sources.items() if n not in ("Direct", "Family")},
               open(STATE, "w"), indent=1)
     print(f"{len(everything)} booked periods from {len(sources)} sources.")
     for r in report:
