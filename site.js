@@ -145,6 +145,9 @@
       if (!Number.isInteger(adults) || adults < 1) bad(f.adults, 'Please enter at least one adult.');
       const kids = Number(f.children.value || 0);
       if (!Number.isInteger(kids) || kids < 0) bad(f.children, 'Please enter the number of children (0 or more).');
+      else if (adults + kids > 10) bad(f.adults, 'The villa sleeps up to 10 guests. For a larger group, message us on WhatsApp first.');
+      if (f.name.value.trim().length > 80 || f.email.value.trim().length > 120 || f.phone.value.trim().length > 30) bad(f.name, 'Please shorten your name, email or phone.');
+      if (f.message.value.trim().length > 1500) bad(f.message, 'Please keep the message under 1,500 characters. You can add more when we reply.');
       return errs;
     };
 

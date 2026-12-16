@@ -175,19 +175,19 @@
           <p class="avail-key"><span class="k free"></span> Available <span class="k booked"></span> Booked <span class="k pick"></span> Your stay</p>
         </div>
         <div class="row">
-          <label>Your name<input name="name" autocomplete="name" required></label>
-          <label>Email<input name="email" type="email" autocomplete="email" required></label>
+          <label>Your name<input name="name" autocomplete="name" maxlength="80" required></label>
+          <label>Email<input name="email" type="email" autocomplete="email" maxlength="120" required></label>
         </div>
-        <label>Phone (optional)<input name="phone" type="tel" autocomplete="tel"></label>
+        <label>Phone (optional)<input name="phone" type="tel" autocomplete="tel" maxlength="30"></label>
         <div class="row">
           <label>Arrival<input name="arrival" type="date" required></label>
           <label>Departure<input name="departure" type="date" required></label>
         </div>
         <div class="row">
-          <label>Adults<input name="adults" type="number" min="1" value="2" inputmode="numeric" required></label>
-          <label>Children<input name="children" type="number" min="0" value="0" inputmode="numeric"></label>
+          <label>Adults<input name="adults" type="number" min="1" max="10" value="2" inputmode="numeric" required></label>
+          <label>Children<input name="children" type="number" min="0" max="9" value="0" inputmode="numeric"></label>
         </div>
-        <label>Message<textarea name="message" rows="4" placeholder="Anything we should know about your stay"></textarea></label>
+        <label>Message<textarea name="message" rows="4" maxlength="1500" placeholder="Anything we should know about your stay"></textarea></label>
         <p class="errors" role="alert" aria-live="assertive"></p>
         <button class="btn submit" type="submit">Prepare my request</button>
       </form>

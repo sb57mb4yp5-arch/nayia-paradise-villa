@@ -1,5 +1,5 @@
 /* Availability calendar for the booking request form.
-   Reads availability.json (booked nights, written every 2 hours by the calendar sync on GitHub),
+   Reads availability.json (booked nights, written by the calendar sync on GitHub),
    greys out booked nights and lets guests pick arrival and departure with two taps.
    It never confirms a booking: the owner does. If the data can't be loaded or is out of date,
    it says so and the form still works. */
@@ -110,7 +110,14 @@
         return;
       }
       booked = new Set();
-      j.booked.forEach(([a, d]) => { for (let x = a; x < d; x = addDays(x, 1)) booked.add(x); });
+      // only well-formed date pairs, and never more than about 3 years ahead, so a damaged file can't freeze the page
+      const ok = (s) => typeof s === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(s) && iso(parse(s)) === s;
+      const last = addDays(today, 3 * 366);
+      j.booked.forEach((pair) => {
+        if (!Array.isArray(pair) || !ok(pair[0]) || !ok(pair[1])) return;
+        const d = pair[1] < last ? pair[1] : last;
+        for (let x = pair[0] < addDays(today, -3) ? addDays(today, -3) : pair[0]; x < d; x = addDays(x, 1)) booked.add(x);
+      });
       const ageHours = (Date.now() - new Date(j.updated).getTime()) / 36e5;
       trusted = ageHours <= Number(box.dataset.stale || 30);
       status.textContent = trusted
