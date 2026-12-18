@@ -1,2 +1,3 @@
 User-agent: *
-Disallow: /guide.html
+Allow: /
+Sitemap: https://sb57mb4yp5-arch.github.io/nayia-paradise-villa/sitemap.xml
