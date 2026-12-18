@@ -272,3 +272,7 @@ input:focus, textarea:focus { outline: 2px solid var(--olive); outline-offset: 0
 .avail-key .k.booked { background: repeating-linear-gradient(135deg, #e3d9c6 0 3px, #efe8da 3px 6px); }
 .avail-key .k.pick { background: var(--olive); }
 @media (max-width: 620px) { .avail-months { grid-template-columns: minmax(0, 1fr); } .avail { padding: 10px; } }
+
+/* Short privacy note beside the booking form */
+.privacy-note { font-size: 14px; color: var(--soft); margin: 4px 0 14px; }
+.privacy-note a { color: inherit; }

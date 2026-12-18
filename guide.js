@@ -16,5 +16,6 @@
   document.querySelectorAll('.g-toc a').forEach(a => a.addEventListener("click", () => {
     const el = document.querySelector(a.getAttribute("href")); if (el && el.tagName === "DETAILS") el.open = true;
   }));
+  document.querySelectorAll("[data-print]").forEach(b => b.addEventListener("click", () => print()));
   addEventListener("beforeprint", () => document.querySelectorAll("details").forEach(d => d.open = true));
 })();

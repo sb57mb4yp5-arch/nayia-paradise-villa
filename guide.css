@@ -53,3 +53,19 @@
 .g-back a:hover { color: var(--ivory); }
 @media print { .g-back { display: none; } }
 .pw-ask p { margin: 4px 0 12px; }
+
+/* Privacy notice */
+.privacy .g-wrap { padding-top: 40px; padding-bottom: 80px; }
+.privacy h1 { font-size: clamp(40px, 6vw, 60px); font-weight: 400; margin: .2em 0 .3em; }
+.privacy h2 { font-size: 26px; font-weight: 500; margin: 1.6em 0 .4em; }
+.privacy ul { padding-left: 1.2em; }
+.privacy mark { background: #f3dfa2; padding: 0 .2em; }
+.priv-table { width: 100%; border-collapse: collapse; font-size: 15px; margin: .6em 0 1em; }
+.priv-table th, .priv-table td { text-align: left; vertical-align: top; padding: 10px 12px; border-bottom: 1px solid var(--sand); }
+.priv-table th { font-weight: 500; }
+@media (max-width: 640px) {
+  .priv-table thead { display: none; }
+  .priv-table tr { display: block; padding: 8px 0; border-bottom: 1px solid var(--sand); }
+  .priv-table td { display: block; border: 0; padding: 4px 0; }
+  .priv-table td:first-child { font-weight: 500; }
+}
