@@ -128,6 +128,48 @@
       return new Date(y, m - 1, d).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' });
     };
 
+    /* Monthly rates: the minimum stay follows the arrival month, each night is priced by its own month */
+    const R = Array.isArray(V.rates) && V.rates.length === 12 ? V.rates : null;
+    const euro = (n) => `€${n.toLocaleString('en-GB')}`;
+    const utc = (x) => { const [y, m, d] = x.split('-').map(Number); return Date.UTC(y, m - 1, d); };
+    const nightsOf = (a, d) => Math.round((utc(d) - utc(a)) / 864e5);
+    const quote = (a, d) => {
+      if (!R || !a || !d || d <= a) return null;
+      const [y, m, day] = a.split('-').map(Number);
+      const n = nightsOf(a, d);
+      const per = new Map();
+      let total = 0;
+      for (let k = 0; k < n; k++) {
+        const mi = new Date(y, m - 1, day + k).getMonth();
+        total += R[mi][2];
+        per.set(mi, (per.get(mi) || 0) + 1);
+      }
+      return { n, total, per, minMonth: R[m - 1][0], min: R[m - 1][1] };
+    };
+    const est = $('.estimate', form);
+    const showQuote = () => {
+      if (!est) return;
+      const q = quote(form.arrival.value, form.departure.value);
+      if (!q) {
+        const a = form.arrival.value;
+        if (R && a) {
+          const r = R[Number(a.split('-')[1]) - 1];
+          est.hidden = false;
+          est.className = 'estimate';
+          est.textContent = `Arriving in ${r[0]}: minimum stay ${r[1]} nights, ${euro(r[2])} a night.`;
+        } else est.hidden = true;
+        return;
+      }
+      const parts = [...q.per].map(([mi, k]) => `${k} × ${euro(R[mi][2])} in ${R[mi][0]}`).join(' + ');
+      est.hidden = false;
+      est.className = 'estimate' + (q.n < q.min ? ' short' : '');
+      est.textContent = q.n < q.min
+        ? `Stays arriving in ${q.minMonth} are at least ${q.min} nights. You've chosen ${q.n}.`
+        : `${q.n} nights: estimated ${euro(q.total)} (${parts}). The owner confirms the final price.`;
+    };
+    ['change', 'input'].forEach((t) => { form.arrival.addEventListener(t, showQuote); form.departure.addEventListener(t, showQuote); });
+    form.addEventListener('villa-dates', showQuote);
+
     const check = () => {
       const f = form;
       const errs = [];
@@ -141,6 +183,10 @@
       if (!f.departure.value) bad(f.departure, 'Please choose a departure date.');
       else if (f.arrival.value && f.departure.value <= f.arrival.value) bad(f.departure, 'Departure must be after arrival.');
       else if (window.villaAvail && !window.villaAvail.free(f.arrival.value, f.departure.value)) bad(f.arrival, 'Some of those nights are already booked. Please choose other dates on the calendar.');
+      else {
+        const q = quote(f.arrival.value, f.departure.value);
+        if (q && q.n < q.min) bad(f.departure, `Stays arriving in ${q.minMonth} are at least ${q.min} nights. Please choose a later departure.`);
+      }
       const adults = Number(f.adults.value);
       if (!Number.isInteger(adults) || adults < 1) bad(f.adults, 'Please enter at least one adult.');
       const kids = Number(f.children.value || 0);
@@ -169,6 +215,7 @@
         `Arrival: ${nice(f.arrival.value)}`,
         `Departure: ${nice(f.departure.value)} (${nights} night${nights === 1 ? '' : 's'})`,
         `Guests: ${f.adults.value} adult${f.adults.value === '1' ? '' : 's'}${Number(f.children.value) ? `, ${f.children.value} child${f.children.value === '1' ? '' : 'ren'}` : ''}`,
+        (() => { const q = quote(f.arrival.value, f.departure.value); return q ? `Estimated price: ${euro(q.total)} at the website rates (the owner confirms the final price)` : null; })(),
         f.message.value.trim() ? `\nMessage:\n${f.message.value.trim()}` : null,
       ].filter((l) => l !== null);
       const text = lines.join('\n');

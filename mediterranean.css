@@ -276,3 +276,13 @@ input:focus, textarea:focus { outline: 2px solid var(--olive); outline-offset: 0
 /* Short privacy note beside the booking form */
 .privacy-note { font-size: 14px; color: var(--soft); margin: 4px 0 14px; }
 .privacy-note a { color: inherit; }
+
+/* Rates and minimum stay */
+.rates { width: 100%; border-collapse: collapse; margin: 8px 0 0; font-size: 15px; color: #ddd5c3; }
+.rates th, .rates td { padding: 7px 8px; text-align: left; border-bottom: 1px solid rgba(232,223,207,.18); font-weight: 400; }
+.rates thead th { font-size: 12px; letter-spacing: .12em; text-transform: uppercase; color: var(--sand); }
+.rates tbody th { color: var(--ivory); }
+.rates td:last-child, .rates th:last-child { text-align: right; }
+.rates-note { font-size: 14px; color: var(--sand); margin: 10px 0 0; }
+.estimate { margin: 0; padding: 10px 12px; background: rgba(90,100,60,.08); border-left: 3px solid var(--olive, #5a643c); font-size: 15px; color: var(--ink); }
+.estimate.short { background: rgba(155,59,42,.08); border-left-color: #9b3b2a; color: #9b3b2a; }

@@ -70,6 +70,7 @@
       if (a && !form.departure.value && s > a && free(a, s)) form.departure.value = s;
       else if (!booked.has(s)) { form.arrival.value = s; form.departure.value = ''; }
       form.arrival.dispatchEvent(new Event('change', { bubbles: true }));
+      form.dispatchEvent(new Event('villa-dates'));
       render();
     });
     box.addEventListener('click', (ev) => {
