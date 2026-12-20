@@ -1,5 +1,5 @@
 {
- "updated": "2026-12-20T03:54:18Z",
+ "updated": "2026-12-20T04:34:47Z",
  "booked": [
   [
    "2026-12-25",
@@ -70,7 +70,7 @@
   {
    "name": "Family",
    "ok": true,
-   "bookings": 11
+   "bookings": 12
   }
  ]
 }
