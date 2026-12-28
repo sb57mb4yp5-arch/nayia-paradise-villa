@@ -7,12 +7,16 @@ Reads:
   * FAMILY_DATES (only when the family's Google script starts the run): the family calendar's bookings as
     dates only, [["2027-07-01","2027-07-08"], ...]. Saved to family-dates.json, which later runs reuse.
     Only dates ever arrive here: guest names, phone numbers and notes stay in Google Calendar.
+  * agency-stays.json (optional): {"Booking.com": [["2027-04-03","2027-04-13"]]}, stays known to belong to an
+    agency although its export doesn't list them (yet), so they aren't sent back to it.
   * direct-bookings.txt in the repository (optional, older method): "2027-07-01 2027-07-08" per line.
 
 Writes (all public, dates only, no guest details):
   * availability.json        booked nights for the website's calendar
   * calendar.ics             every booking, for any agency without its own file below
-  * calendar-<name>.ics      every booking except that agency's own, for that agency to import
+  * calendar-<name>.ics      every booking except that agency's own, for that agency to import. For the agencies named
+                             in agency-stays.json, their own stays are left out even when the family calendar lists them too: Booking.com drops
+                             from its export any dates that come back to it from an imported calendar.
   * calendar-state.json      each source's last good dates, so a failed download keeps the old dates
 
 Only Python's standard library is used.
@@ -113,6 +117,21 @@ def merge(ranges):
     return out
 
 
+def without(ranges, own):
+    """The given ranges with every night in `own` taken out."""
+    skip = {a + timedelta(days=i) for a, d in own for i in range((d - a).days)}
+    nights = [a + timedelta(days=i) for a, d in ranges for i in range((d - a).days)]
+    return [(n, n + timedelta(days=1)) for n in nights if n not in skip]
+
+
+def known_stays():
+    try:
+        data = json.load(open("agency-stays.json"))
+        return {name: clean_pairs(pairs) for name, pairs in data.items()} if isinstance(data, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
 def ics(ranges, name):
     now = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
     lines = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Nayia Paradise Villa//Calendar sync//EN",
@@ -184,10 +203,15 @@ def main():
     everything = merge([r for rs in sources.values() for r in rs])
     write_availability([[a.isoformat(), d.isoformat()] for a, d in everything], report)
     open("calendar.ics", "w", newline="").write(ics(everything, "all bookings"))
+    known = known_stays()
     for name in sources:
         if name == "Direct" or is_family(name):
             continue  # the family calendar and the direct list don't import anything back
-        others = merge([r for n, rs in sources.items() if n != name for r in rs])
+        # For agencies named in agency-stays.json: only the family's and direct list's copies of this agency's stays are left out. Dates booked on another
+        # agency always stay in.
+        own = sources[name] + known[name] if name in known else []
+        others = merge([r for n, rs in sources.items() if n != name
+                        for r in (without(rs, own) if n == "Direct" or is_family(n) else rs)])
         open(f"calendar-{slug(name)}.ics", "w", newline="").write(ics(others, f"for {name}"))
     json.dump({n: [[a.isoformat(), d.isoformat()] for a, d in rs] for n, rs in sources.items() if n not in ("Direct", "Family")},
               open(STATE, "w"), indent=1)
