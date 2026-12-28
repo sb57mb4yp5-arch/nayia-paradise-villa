@@ -19,9 +19,9 @@ Writes (all public, dates only, no guest details):
                              from its export any dates that come back to it from an imported calendar.
   * calendar-state.json      each source's last good dates, so a failed download keeps the old dates
 
-A calendar that suddenly comes back empty while it still had coming stays is not believed: its last dates stay
-blocked and it is reported with ok = false. If every stay really was cancelled, release the dates by hand:
-empty that agency's list in calendar-state.json, or "booked" in family-dates.json, and run the sync.
+A cancelled stay is freed on the next run. Only when a calendar goes from having coming stays to none at all is it
+double-checked first: its last dates stay blocked, with ok = false, until it has been empty for EMPTY_HOURS. Then
+they are freed too, with nothing to do by hand.
 
 Only Python's standard library is used.
 """
@@ -59,7 +59,8 @@ def is_family(name):
 
 
 FAMILY = "family-dates.json"
-EMPTY = "came back empty, so its last known dates stay blocked"
+EMPTY = "came back empty; its last dates are freed if it is still empty after 2 hours"
+EMPTY_HOURS = 2
 
 
 def clean_pairs(data):
@@ -81,12 +82,18 @@ def coming(ranges):
     return [(a, d) for a, d in ranges if d > date.today()]
 
 
+def still_checking(since):
+    """True while a calendar that turned empty at `since` hasn't been empty long enough to be believed."""
+    return datetime.now(timezone.utc) - datetime.fromisoformat(since) < timedelta(hours=EMPTY_HOURS)
+
+
 def read_family():
     """(dates, problem) of the family calendar: new dates sent by the Google script, otherwise the last saved ones."""
-    saved, problem = None, None
+    saved, since = None, None
     if os.path.exists(FAMILY):
         data = json.load(open(FAMILY))
-        saved, problem = merge(clean_pairs(data.get("booked"))), data.get("problem")
+        saved, since = merge(clean_pairs(data.get("booked"))), data.get("empty_since")
+    before = (saved, since)
     sent = os.environ.get("FAMILY_DATES", "").strip()
     if sent and sent != "null":
         try:
@@ -96,15 +103,17 @@ def read_family():
             print("WARNING: the family calendar sent something unreadable; keeping the last saved dates", file=sys.stderr)
         if pairs is not None:
             if coming(saved or []) and not coming(pairs):
-                problem = EMPTY  # saved below, so later runs keep reporting it until good dates arrive
-                print(f"WARNING: Family {EMPTY}", file=sys.stderr)
+                since = since or datetime.now(timezone.utc).isoformat(timespec="seconds")
             else:
-                saved, problem = merge(pairs), None
-            out = {"booked": [[a.isoformat(), d.isoformat()] for a, d in saved]}
-            if problem:
-                out["problem"] = problem
-            json.dump(out, open(FAMILY, "w"), indent=1)
-    return saved, problem if coming(saved or []) else None
+                saved, since = merge(pairs), None
+    if since and not still_checking(since):
+        saved, since = [], None  # empty for long enough: the bookings really are gone
+    if (saved, since) != before:
+        json.dump({"booked": [[a.isoformat(), d.isoformat()] for a, d in saved],
+                   **({"empty_since": since} if since else {})}, open(FAMILY, "w"), indent=1)
+    if since:
+        print(f"WARNING: Family {EMPTY}", file=sys.stderr)
+    return saved, EMPTY if since else None
 
 
 HEARTBEAT_HOURS = 6
@@ -168,6 +177,7 @@ def main():
     state = json.load(open(STATE)) if os.path.exists(STATE) else {}
     sources, report = {}, []
     known = known_stays()
+    waiting, empty_since = state.get("empty_since", {}), {}
 
     for line in os.environ.get("ICAL_FEEDS", "").splitlines():
         line = line.strip()
@@ -185,8 +195,9 @@ def main():
             old = [(date.fromisoformat(a), date.fromisoformat(d)) for a, d in state.get(name, [])]
             problem = None
             if not coming(sources[name]):
-                if coming(old):
-                    sources[name], problem = old, EMPTY
+                since = waiting.get(name) or datetime.now(timezone.utc).isoformat(timespec="seconds")
+                if coming(old) and still_checking(since):
+                    sources[name], problem, empty_since[name] = old, EMPTY, since
                 elif coming(known.get(name, [])):
                     problem = "lists no bookings, although it has known stays"
             report.append({"name": name, "ok": not problem, "bookings": len(sources[name]),
@@ -196,6 +207,8 @@ def main():
         except Exception as err:  # keep the last good dates so a hiccup never frees booked nights
             err = re.sub(r"\S*(https?:|www\.|\.com|\.ics)\S*", "[link hidden]", str(err))  # the links are private
             old = state.get(name, [])
+            if name in waiting:
+                empty_since[name] = waiting[name]
             sources[name] = [(date.fromisoformat(a), date.fromisoformat(d)) for a, d in old]
             report.append({"name": name, "ok": False, "bookings": len(old), "problem": err[:120]})
             print(f"WARNING: could not read {name}: {err}", file=sys.stderr)
@@ -242,8 +255,10 @@ def main():
         others = merge([r for n, rs in sources.items() if n != name
                         for r in (without(rs, own) if n == "Direct" or is_family(n) else rs)])
         open(f"calendar-{slug(name)}.ics", "w", newline="").write(ics(others, f"for {name}"))
-    json.dump({n: [[a.isoformat(), d.isoformat()] for a, d in rs] for n, rs in sources.items() if n not in ("Direct", "Family")},
-              open(STATE, "w"), indent=1)
+    new = {n: [[a.isoformat(), d.isoformat()] for a, d in rs] for n, rs in sources.items() if n not in ("Direct", "Family")}
+    if empty_since:
+        new["empty_since"] = empty_since
+    json.dump(new, open(STATE, "w"), indent=1)
     print(f"{len(everything)} booked periods from {len(sources)} sources.")
     for r in report:
         print(f"  {r['name']}: {'ok' if r['ok'] else 'PROBLEM: ' + r['problem']} ({r['bookings']})")
