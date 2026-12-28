@@ -19,6 +19,10 @@ Writes (all public, dates only, no guest details):
                              from its export any dates that come back to it from an imported calendar.
   * calendar-state.json      each source's last good dates, so a failed download keeps the old dates
 
+A calendar that suddenly comes back empty while it still had coming stays is not believed: its last dates stay
+blocked and it is reported with ok = false. If every stay really was cancelled, release the dates by hand:
+empty that agency's list in calendar-state.json, or "booked" in family-dates.json, and run the sync.
+
 Only Python's standard library is used.
 """
 import json, os, re, sys, urllib.request
@@ -55,6 +59,7 @@ def is_family(name):
 
 
 FAMILY = "family-dates.json"
+EMPTY = "came back empty, so its last known dates stay blocked"
 
 
 def clean_pairs(data):
@@ -71,8 +76,17 @@ def clean_pairs(data):
     return out
 
 
+def coming(ranges):
+    """The stays that haven't ended yet."""
+    return [(a, d) for a, d in ranges if d > date.today()]
+
+
 def read_family():
-    """Family calendar dates: new ones sent by the Google script, otherwise the last saved ones."""
+    """(dates, problem) of the family calendar: new dates sent by the Google script, otherwise the last saved ones."""
+    saved, problem = None, None
+    if os.path.exists(FAMILY):
+        data = json.load(open(FAMILY))
+        saved, problem = merge(clean_pairs(data.get("booked"))), data.get("problem")
     sent = os.environ.get("FAMILY_DATES", "").strip()
     if sent and sent != "null":
         try:
@@ -81,12 +95,16 @@ def read_family():
             pairs = None
             print("WARNING: the family calendar sent something unreadable; keeping the last saved dates", file=sys.stderr)
         if pairs is not None:
-            json.dump({"booked": [[a.isoformat(), d.isoformat()] for a, d in merge(pairs)]},
-                      open(FAMILY, "w"), indent=1)
-            return pairs
-    if os.path.exists(FAMILY):
-        return clean_pairs(json.load(open(FAMILY)).get("booked"))
-    return None
+            if coming(saved or []) and not coming(pairs):
+                problem = EMPTY  # saved below, so later runs keep reporting it until good dates arrive
+                print(f"WARNING: Family {EMPTY}", file=sys.stderr)
+            else:
+                saved, problem = merge(pairs), None
+            out = {"booked": [[a.isoformat(), d.isoformat()] for a, d in saved]}
+            if problem:
+                out["problem"] = problem
+            json.dump(out, open(FAMILY, "w"), indent=1)
+    return saved, problem if coming(saved or []) else None
 
 
 HEARTBEAT_HOURS = 6
@@ -149,6 +167,7 @@ def main():
     cutoff = today - timedelta(days=KEEP_PAST_DAYS)
     state = json.load(open(STATE)) if os.path.exists(STATE) else {}
     sources, report = {}, []
+    known = known_stays()
 
     for line in os.environ.get("ICAL_FEEDS", "").splitlines():
         line = line.strip()
@@ -163,7 +182,17 @@ def main():
                 raise ValueError("not a calendar file")
             got = parse_ics(text)
             sources[name] = [(a, d) for a, d in got if d > cutoff]
-            report.append({"name": name, "ok": True, "bookings": len(sources[name])})
+            old = [(date.fromisoformat(a), date.fromisoformat(d)) for a, d in state.get(name, [])]
+            problem = None
+            if not coming(sources[name]):
+                if coming(old):
+                    sources[name], problem = old, EMPTY
+                elif coming(known.get(name, [])):
+                    problem = "lists no bookings, although it has known stays"
+            report.append({"name": name, "ok": not problem, "bookings": len(sources[name]),
+                           **({"problem": problem} if problem else {})})
+            if problem:
+                print(f"WARNING: {name} {problem}", file=sys.stderr)
         except Exception as err:  # keep the last good dates so a hiccup never frees booked nights
             err = re.sub(r"\S*(https?:|www\.|\.com|\.ics)\S*", "[link hidden]", str(err))  # the links are private
             old = state.get(name, [])
@@ -195,15 +224,15 @@ def main():
     sources["Direct"] = [(a, d) for a, d in direct if d > cutoff]
     report.append({"name": "Direct", "ok": True, "bookings": len(sources["Direct"])})
 
-    family = read_family()
+    family, problem = read_family()
     if family is not None:
         sources["Family"] = [(a, d) for a, d in family if d > cutoff]
-        report.append({"name": "Family", "ok": True, "bookings": len(sources["Family"])})
+        report.append({"name": "Family", "ok": not problem, "bookings": len(sources["Family"]),
+                       **({"problem": problem} if problem else {})})
 
     everything = merge([r for rs in sources.values() for r in rs])
     write_availability([[a.isoformat(), d.isoformat()] for a, d in everything], report)
     open("calendar.ics", "w", newline="").write(ics(everything, "all bookings"))
-    known = known_stays()
     for name in sources:
         if name == "Direct" or is_family(name):
             continue  # the family calendar and the direct list don't import anything back
@@ -217,7 +246,7 @@ def main():
               open(STATE, "w"), indent=1)
     print(f"{len(everything)} booked periods from {len(sources)} sources.")
     for r in report:
-        print(f"  {r['name']}: {'ok' if r['ok'] else 'FAILED, kept last known dates'} ({r['bookings']})")
+        print(f"  {r['name']}: {'ok' if r['ok'] else 'PROBLEM: ' + r['problem']} ({r['bookings']})")
 
 
 if __name__ == "__main__":
