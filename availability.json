@@ -1,5 +1,5 @@
 {
- "updated": "2026-12-30T11:21:25Z",
+ "updated": "2026-12-30T11:58:38Z",
  "booked": [
   [
    "2026-12-31",
@@ -55,7 +55,7 @@
   {
    "name": "Airbnb",
    "ok": true,
-   "bookings": 2
+   "bookings": 3
   },
   {
    "name": "VRBO",
