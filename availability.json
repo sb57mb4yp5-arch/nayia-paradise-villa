@@ -1,5 +1,5 @@
 {
- "updated": "2027-01-02T10:38:26Z",
+ "updated": "2027-01-02T11:10:11Z",
  "booked": [
   [
    "2027-01-01",
@@ -59,9 +59,8 @@
   },
   {
    "name": "VRBO",
-   "ok": false,
-   "bookings": 3,
-   "problem": "<urlopen error [Errno -2] Name or service not known>"
+   "ok": true,
+   "bookings": 3
   },
   {
    "name": "Direct",
